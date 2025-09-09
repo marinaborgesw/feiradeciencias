@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8" />
+  <title>Simulador de CBD em Animais – Tratamento Animado</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root {
+      --bg: #0b1020;
+      --card: #101834;
+      --text: #eaf1ff;
+      --muted: #9fb6ff;
+      --brand: #0bc59d;
+      --brand-2: #63ffd9;
+      --danger: #ff6b6b;
+      --chip: #17224a;
+      --ok: #61e5c3;
+    }
+    * { box-sizing: border-box }
+    html, body { height: 100% }
+    body {
+      margin: 0; font-family: ui-sans-serif, system-ui, Segoe UI, Roboto, Arial; color: var(--text);
+      background: radial-gradient(1200px 700px at 70% -10%, #1c2a5a 0%, var(--bg) 55%);
+    }
+    .wrap { max-width: 1200px; margin: 24px auto; padding: 0 16px; }
+    h1 { font-size: clamp(20px, 2.4vw, 28px); margin: 0 0 10px }
+    .grid { display: grid; grid-template-columns: 340px 1fr; gap: 14px }
+    @media (max-width: 980px){ .grid{ grid-template-columns: 1fr } }
+
+    .panel { background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02));
+      border:1px solid rgba(255,255,255,.08); border-radius: 16px; padding: 14px; box-shadow: 0 18px 60px rgba(0,0,0,.35) }
+
+    .animals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 6px }
+    .animal {
+      position: relative; border-radius: 12px; overflow: hidden; background: var(--chip);
+      border:1px solid rgba(255,255,255,.08); cursor: pointer; aspect-ratio: 1.3/1;
+      display:grid; place-items:center; transition: transform .08s ease, filter .2s ease;
+    }
+    .animal:hover{ filter: brightness(1.05) }
+    .animal.active{ outline: 2px solid var(--brand); box-shadow: 0 0 0 4px rgb(11 197 157 / .15) inset }
+    .animal svg{ width: 85%; height: 85% }
+    .animal h4{ position: absolute; bottom: 6px; left: 8px; margin: 0; font-size: 12px; opacity: .9 }
+    .sick { position:absolute; top:6px; right:6px; background:#ffbdc4; color:#4b0b17; font-weight:700; padding: 2px 6px; border-radius:999px; font-size: 11px }
+
+    .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px }
+    .controls label{ font-size: 13px; opacity: .9 }
+    select, input[type="number"]{
+      width: 100%; background: var(--chip); border:1px solid rgba(255,255,255,.1); color: var(--text);
+      padding: 8px 10px; border-radius: 10px; margin-top: 4px; outline: none;
+    }
+
+    .sx { margin-top: 10px }
+    .sx h3{ font-size: 14px; margin: 6px 0 }
+    .tags{ display:flex; flex-wrap: wrap; gap:6px }
+    .tag{ background: rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); padding:6px 10px; border-radius:999px; font-size:12px; cursor:pointer }
+    .tag.active{ background: rgba(11,197,157,.15); border-color: rgba(11,197,157,.5); color:#c9fff1 }
+
+    .actions{ display:flex; gap:8px; margin-top: 10px }
+    button{ border:0; border-radius:12px; padding:10px 12px; cursor:pointer; font-weight:700 }
+    #btnTratar{ background: linear-gradient(135deg, var(--brand), #1ee5b9); color:#05221b }
+    #btnReset{ background: #1a274f; color:#d7e3ff }
+
+    .stage{ position:relative; min-height: 520px; overflow:hidden; border-radius: 16px; border:1px solid rgba(255,255,255,.08);
+      background: radial-gradient(700px 350px at 60% -10%, #20306c 0%, #0f1631 55%); }
+
+    .hud{ position:absolute; top:8px; right:8px; display:grid; grid-template-columns: repeat(5, 120px); gap:8px }
+    @media (max-width: 1100px){ .hud{ grid-template-columns: repeat(3, 120px) } }
+    @media (max-width: 720px){ .hud{ grid-template-columns: repeat(2, 120px) } }
+    .card{ background: rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08); border-radius:12px; padding:8px; position:relative; overflow:hidden }
+    .card h5{ margin:0 0 6px; font-size:12px; opacity:.9 }
+    .barWrap{ height: 8px; background: rgba(255,255,255,.08); border-radius: 999px; overflow: hidden }
+    .bar{ height: 100%; width: 70%; background: linear-gradient(90deg, #ff9b9b, #ff6b6b); transition: width .6s ease }
+    .bar.ok{ background: linear-gradient(90deg, #baffea, #61e5c3) }
+
+    .ticker{ position:absolute; bottom:0; left:0; right:0; padding:6px 10px; font-size:12px; color:#d7e5ff;
+      display:flex; justify-content:space-between; align-items:center; background: linear-gradient(180deg, transparent, rgba(0,0,0,.35)) }
+
+    /* canvas do animal */
+    #view { width: 100%; height: 100%; display:block }
+    .mask{ filter: drop-shadow(0 0 8px rgba(99,255,217,.2)) }
+    .vessel{ stroke: #63ffd9; stroke-width: 3; fill: none; opacity: .6; filter: drop-shadow(0 0 6px rgba(99,255,217,.35)) }
+    .molecule{ fill: #63ffd9; filter: drop-shadow(0 0 4px rgba(99,255,217,.6)) }
+    .syringe text{ font-size: 10px; fill:#dfe8ff }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>🐾 Simulador de Canabidiol (CBD) — Animais Doentes com Tratamento Animado</h1>
+    <div class="grid">
+      <div class="panel">
+        <div>Selecione o animal doente:</div>
+        <div class="animals">
+          <div class="animal active" data-animal="cao" title="Cão">
+            <span class="sick">doente</span>
+            <svg viewBox="0 0 100 70" aria-hidden="true">
+              <path d="M12 44c4-10 11-16 26-16 12 0 23 2 30 8 7 6 6 15-2 19-9 5-23 2-28-2-6 7-18 8-22 1-5-7-1-13-1-10z" fill="#9fb6ff55" stroke="#bcd0ff"/>
+              <circle cx="78" cy="25" r="7" fill="#9fb6ff66" stroke="#bcd0ff"/>
+            </svg>
+            <h4>Cão</h4>
+          </div>
+          <div class="animal" data-animal="gato" title="Gato">
+            <span class="sick">doente</span>
+            <svg viewBox="0 0 100 70" aria-hidden="true">
+              <path d="M18 50c-2-14 6-24 24-26 18-2 32 6 36 16 4 9-3 16-16 16-8 0-16-3-20-7-8 8-22 6-24- -?" fill="#9fb6ff55" stroke="#bcd0ff"/>
+            </svg>
+            <h4>Gato</h4>
+          </div>
+          <div class="animal" data-animal="coelho" title="Coelho">
+            <span class="sick">doente</span>
+            <svg viewBox="0 0 100 70" aria-hidden="true">
+              <path d="M20 48c0-10 8-18 22-20 8-14 22-14 28 2 10 2 12 12 6 18-6 7-18 10-28 8-6 6-20 6-28-8z" fill="#9fb6ff55" stroke="#bcd0ff"/>
+              <ellipse cx="68" cy="18" rx="6" ry="12" fill="#9fb6ff55" stroke="#bcd0ff"/>
+            </svg>
+            <h4>Coelho</h4>
+          </div>
+        </div>
+
+        <div class="controls">
+          <div>
+            <label>Peso (kg)
+              <input id="peso" type="number" min="1" max="80" step="0.1" value="12" />
+            </label>
+          </div>
+          <div>
+            <label>Dose (mg)
+              <input id="dose" type="number" min="0" max="20" step="0.5" value="4" />
+            </label>
+          </div>
+          <div>
+            <label>Via de administração
+              <select id="via">
+                <option value="iv">Intravenosa</option>
+                <option value="oral">Oral</option>
+              </select>
+            </label>
+          </div>
+          <div>
+            <label>Velocidade da animação
+              <select id="vel">
+                <option value="normal">Normal</option>
+                <option value="lenta">Lenta</option>
+                <option value="rapida">Rápida</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="sx">
+          <h3>Condições do animal</h3>
+          <div class="tags" id="condicoes">
+            <span class="tag active" data-key="dor">Dor</span>
+            <span class="tag active" data-key="infl">Inflamação</span>
+            <span class="tag" data-key="ans">Ansiedade/Estresse</span>
+            <span class="tag" data-key="conv">Convulsões</span>
+            <span class="tag" data-key="apet">Baixo apetite/Sono ruim</span>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="btnTratar">Tratar</button>
+          <button id="btnReset">Resetar</button>
+        </div>
+
+        <p style="font-size:12px; opacity:.8; margin-top:8px">⚠️ Conteúdo ilustrativo/educacional. O uso de CBD em animais deve ser avaliado por médico-veterinário.</p>
+      </div>
+
+      <div class="panel stage">
+        <svg id="view" viewBox="0 0 900 520" preserveAspectRatio="xMidYMid slice" aria-label="Animação do corpo do animal">
+          <defs>
+            <!-- Máscaras das silhuetas -->
+            <mask id="mask-cao"><rect x="0" y="0" width="900" height="520" fill="#000"/>
+              <path id="shape-cao" class="mask" d="M130 360c20-80 70-120 180-120 80 0 150 10 200 60s38 112-24 138c-66 28-163 3-196-18-42 50-126 54-152 6-33-60-5-94-8-66z" fill="#fff"/>
+              <circle cx="650" cy="210" r="60" fill="#fff"/>
+            </mask>
+            <mask id="mask-gato"><rect x="0" y="0" width="900" height="520" fill="#000"/>
+              <path id="shape-gato" d="M160 380c-10-120 60-190 210-200s260 44 290 140c20 70-50 120-150 120-70 0-140-20-176-48-60 60-176 40-174-12z" fill="#fff"/>
+              <polygon points="600,120 630,80 660,120" fill="#fff"/>
+              <polygon points="660,120 690,80 720,120" fill="#fff"/>
+            </mask>
+            <mask id="mask-coelho"><rect x="0" y="0" width="900" height="520" fill="#000"/>
+              <path id="shape-coelho" d="M180 360c0-90 70-160 200-170 70-120 200-120 250 20 90 20 110 100 55 160-55 60-165 90-260 70-55 55-185 55-245-80z" fill="#fff"/>
+              <ellipse cx="585" cy="145" rx="40" ry="85" fill="#fff"/>
+            </mask>
+
+            <!-- Gradiente sutil nos vasos -->
+            <linearGradient id="vgrad" x1="0" x2="1">
+              <stop offset="0%" stop-color="#63ffd9" stop-opacity=".2"/>
+              <stop offset="100%" stop-color="#63ffd9" stop-opacity=".8"/>
+            </linearGradient>
+          </defs>
+
+          <!-- Plano de fundo do "raio-x" -->
+          <rect x="0" y="0" width="900" height="520" fill="#0f1631"/>
+
+          <!-- Seringa / local da aplicação -->
+          <g class="syringe" id="syringe" transform="translate(80,260)">
+            <rect x="0" y="-10" width="160" height="20" rx="6" fill="#dfe8ff"/>
+            <rect id="plunger" x="-40" y="-7" width="40" height="14" rx="4" fill="#9fb6ff"/>
+            <rect x="160" y="-4" width="36" height="8" rx="4" fill="#dfe8ff"/>
+            <line x1="196" y1="0" x2="220" y2="0" stroke="#dfe8ff" stroke-width="3"/>
+            <circle id="drop" cx="220" cy="0" r="0" fill="#63ffd9"/>
+            <text x="0" y="-16">Aplicação</text>
+          </g>
+
+          <!-- Grupo com máscara do animal ativo -->
+          <g id="animalLayer" mask="url(#mask-cao)">
+            <!-- "vasos" internos (linhas curvas) -->
+            <path id="v1" class="vessel" stroke="url(#vgrad)" d="M 240,300 C 360,250 440,300 520,280 S 680,280 760,300"/>
+            <path id="v2" class="vessel" stroke="url(#vgrad)" d="M 220,340 C 340,320 420,340 500,320 S 660,320 740,340"/>
+            <path id="v3" class="vessel" stroke="url(#vgrad)" d="M 260,380 C 380,400 460,380 540,390 S 700,390 780,380"/>
+            <!-- Partículas -->
+            <g id="molecules"></g>
+          </g>
+
+          <!-- HUD de efeitos -->
+          <foreignObject x="480" y="8" width="400" height="1" requiredExtensions="http://www.w3.org/1999/xhtml"></foreignObject>
+        </svg>
+
+        <div class="hud" id="hud">
+          <div class="card" data-k="dor"><h5>🩹 Dor</h5><div class="barWrap"><div class="bar" style="width:80%"></div></div></div>
+          <div class="card" data-k="infl"><h5>🔥 Inflamação</h5><div class="barWrap"><div class="bar" style="width:75%"></div></div></div>
+          <div class="card" data-k="ans"><h5>😰 Ansiedade</h5><div class="barWrap"><div class="bar" style="width:60%"></div></div></div>
+          <div class="card" data-k="conv"><h5>⚡ Convulsões</h5><div class="barWrap"><div class="bar" style="width:40%"></div></div></div>
+          <div class="card" data-k="apet"><h5>🍽️ Apetite/Sono</h5><div class="barWrap"><div class="bar" style="width:50%"></div></div></div>
+        </div>
+
+        <div class="ticker">
+          <div><strong>Simulação:</strong> CBD percorrendo o corpo do animal selecionado</div>
+          <div id="lblMeta">—</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (s, el=document) => el.querySelector(s);
+    const $$ = (s, el=document) => Array.from(el.querySelectorAll(s));
+
+    // Estado
+    let animal = 'cao';
+    let running = false;
+
+    const pesoEl = $('#peso');
+    const doseEl = $('#dose');
+    const viaEl  = $('#via');
+    const velEl  = $('#vel');
+
+    const lblMeta = $('#lblMeta');
+    const molGroup = $('#molecules');
+    const syringe = $('#syringe');
+    const plunger = $('#plunger');
+    const drop = $('#drop');
+    const animalLayer = $('#animalLayer');
+
+    const vessels = () => [$('#v1'), $('#v2'), $('#v3')];
+
+    // Troca de animal: muda máscara e geometrias dos vasos pra variar
+    const setAnimal = (key) => {
+      animal = key;
+      const maskId = {cao: 'mask-cao', gato: 'mask-gato', coelho: 'mask-coelho'}[key] || 'mask-cao';
+      animalLayer.setAttribute('mask', `url(#${maskId})`);
+
+      // Ajusta vasos levemente pra cada animal
+      const v = vessels();
+      if(key === 'cao'){
+        v[0].setAttribute('d','M 240,300 C 360,250 440,300 520,280 S 680,280 760,300');
+        v[1].setAttribute('d','M 220,340 C 340,320 420,340 500,320 S 660,320 740,340');
+        v[2].setAttribute('d','M 260,380 C 380,400 460,380 540,390 S 700,390 780,380');
+      } else if(key === 'gato'){
+        v[0].setAttribute('d','M 260,280 C 360,240 460,270 560,260 S 700,260 780,280');
+        v[1].setAttribute('d','M 220,330 C 330,310 430,330 530,320 S 690,320 770,330');
+        v[2].setAttribute('d','M 240,390 C 360,410 460,395 560,400 S 720,395 800,388');
+      } else {
+        v[0].setAttribute('d','M 250,290 C 360,240 470,285 560,270 S 720,270 800,285');
+        v[1].setAttribute('d','M 230,340 C 350,320 450,340 540,330 S 700,330 780,345');
+        v[2].setAttribute('d','M 260,380 C 380,395 470,380 560,385 S 720,385 800,375');
+      }
+    }
+
+    // Seleção de animal (cards)
+    $$('.animal').forEach(card => {
+      card.addEventListener('click', () => {
+        $$('.animal').forEach(c => c.classList.remove('active'));
+        card.classList.add('active');
+        setAnimal(card.dataset.animal);
+        resetSim();
+      })
+    })
+
+    // condições (tags)
+    const condTags = $('#condicoes');
+    condTags.addEventListener('click', (e) => {
+      const t = e.target.closest('.tag'); if(!t) return;
+      t.classList.toggle('active');
+      refreshHUD();
+    });
+
+    function severityBase(){
+      // valores iniciais (0-100) para cada efeito; apenas ativos aparecem "altos"
+      const base = { dor: 80, infl: 75, ans: 60, conv: 40, apet: 50 };
+      const out = {};
+      Object.keys(base).forEach(k => {
+        const active = $(`.tag[data-key="${k}"]`).classList.contains('active');
+        out[k] = active ? base[k] : 15; // se não marcado, baixa severidade
+      });
+      return out;
+    }
+
+    function doseThresholds(dose){
+      return {
+        dor: dose >= 1,
+        infl: dose >= 2,
+        ans: dose >= 3,
+        conv: dose >= 4,
+        apet: dose >= 6,
+      };
+    }
+
+    function refreshHUD(after=false){
+      const dose = parseFloat(doseEl.value)||0;
+      const sev = severityBase();
+      const th = doseThresholds(dose);
+      $$('#hud .card').forEach(card => {
+        const k = card.dataset.k;
+        const bar = $('.bar', card);
+        let val = sev[k];
+        if(after){
+          // Redução proporcional quando o limiar é atingido
+          const reduce = th[k] ? {dor:55, infl:50, ans:40, conv:30, apet:-25}[k] : 0;
+          val = Math.max(5, val - reduce);
+        }
+        bar.style.width = Math.round(val) + '%';
+        bar.classList.toggle('ok', after && th[k]);
+      });
+    }
+
+    function metaLine(){
+      const peso = parseFloat(pesoEl.value)||0;
+      const dose = parseFloat(doseEl.value)||0;
+      const min = (peso*0.2).toFixed(1), max=(peso*1.0).toFixed(1);
+      lblMeta.textContent = `Dose: ${dose.toLocaleString('pt-BR')} mg • Recomendada: ${min}–${max} mg • Via: ${viaEl.value.toUpperCase()}`;
+    }
+
+    // Animação
+    function clearMolecules(){ while(molGroup.firstChild) molGroup.removeChild(molGroup.firstChild); }
+
+    function spawnMolecules(){
+      const dose = parseFloat(doseEl.value)||0;
+      const qty = Math.max(20, Math.min(260, Math.round(20 + dose*12)));
+      const vs = vessels();
+
+      for(let i=0;i<qty;i++){
+        const circle = document.createElementNS('http://www.w3.org/2000/svg','circle');
+        circle.setAttribute('class','molecule');
+        circle.setAttribute('r', (1.8 + Math.random()*2.8).toFixed(2));
+        circle.setAttribute('opacity', (0.55 + Math.random()*0.35).toFixed(2));
+        molGroup.appendChild(circle);
+
+        const path = vs[i%vs.length];
+        const len = path.getTotalLength();
+        const start = Math.random()*len*0.25; // algumas já "circulando"
+
+        const speedBase = {lenta: 14000, normal: 10000, rapida: 6500}[velEl.value] || 10000;
+        const speed = speedBase - Math.min(4000, dose*400);
+        const t0 = performance.now() - Math.random()*speed;
+
+        function step(now){
+          const t = (now - t0) % speed; // ciclo
+          const dist = (start + (t/speed)*len) % len;
+          const p = path.getPointAtLength(dist);
+          circle.setAttribute('cx', p.x);
+          circle.setAttribute('cy', p.y);
+          circle._raf = requestAnimationFrame(step);
+        }
+        circle._raf = requestAnimationFrame(step);
+      }
+    }
+
+    function stopMolecules(){
+      $$('.molecule', molGroup).forEach(c => c._raf && cancelAnimationFrame(c._raf));
+    }
+
+    function injectFX(){
+      // anima plunger e gota
+      plunger.animate([{transform:'translateX(0px)'},{transform:'translateX(24px)'}],{duration:500, fill:'forwards'});
+      drop.animate([{r:0, opacity:0},{r:6, opacity:1},{r:0, opacity:0}],{duration:600, easing:'ease-out'});
+      // pequeno "flash" no corpo ao iniciar
+      animalLayer.animate([{filter:'brightness(1)'},{filter:'brightness(1.15)'},{filter:'brightness(1)'}],{duration:600});
+    }
+
+    function tratar(){
+      if(running) return; running = true;
+      metaLine();
+      refreshHUD(false);
+      injectFX();
+      stopMolecules(); clearMolecules();
+      spawnMolecules();
+      // Após um curto tempo, atualiza HUD como "após tratamento"
+      setTimeout(()=>{ refreshHUD(true); running=false; }, 1200);
+    }
+
+    function resetSim(){
+      stopMolecules(); clearMolecules(); refreshHUD(false); metaLine();
+      plunger.style.transform = 'translateX(0px)';
+    }
+
+    // Eventos
+    $('#btnTratar').addEventListener('click', tratar);
+    $('#btnReset').addEventListener('click', resetSim);
+    [pesoEl, doseEl, viaEl, velEl].forEach(el => el.addEventListener('input', ()=>{ metaLine(); refreshHUD(false); }));
+
+    // Inicialização
+    setAnimal('cao');
+    metaLine();
+    refreshHUD(false);
+  </script>
+</body>
+</html>
